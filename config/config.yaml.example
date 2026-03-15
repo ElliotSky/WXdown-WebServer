@@ -1,0 +1,146 @@
+# WXdown-Webserver v3.0 配置文件示例
+
+# 服务器配置
+server:
+  # 监听地址
+  host: "0.0.0.0"
+  # 监听端口
+  port: 8080
+  # 运行模式: debug, release
+  mode: "debug"
+  # 根路径（用于Nginx代理）
+  base_path: "/"
+
+# 数据库配置
+database:
+  # 数据库类型: sqlite, postgres
+  type: "sqlite"
+  # SQLite数据库文件路径
+  sqlite_path: "./data/wxdown.db"
+  # PostgreSQL配置（当type=postgres时使用）
+  postgres:
+    host: "localhost"
+    port: 5432
+    user: "wxdown"
+    password: "password"
+    dbname: "wxdown"
+    sslmode: "disable"
+
+# 数据存储配置
+storage:
+  # 数据根目录
+  root_path: "./data"
+  # 用户数据目录格式: {root_path}/{username}/
+  # 示例: ./data/user1/
+
+# JWT认证配置
+jwt:
+  # Token密钥（生产环境请使用强密钥）
+  secret: "your-secret-key-change-in-production"
+  # Token过期时间（秒）
+  expires_in: 3600
+  # Refresh Token过期时间（秒）
+  refresh_expires_in: 86400
+
+# 下载配置
+download:
+  # HTML下载并发数
+  html_concurrency: 10
+  # 资源下载并发数（图片、音频、视频）
+  resource_concurrency: 20
+  # 请求超时时间（秒）
+  timeout: 120
+  # 重试次数
+  retry_count: 3
+  # 重试间隔（秒）
+  retry_interval: 5
+  # User-Agent
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+# 格式转换配置
+converter:
+  # PDF转换
+  pdf:
+    # 是否启用
+    enable: true
+    # wkhtmltopdf路径（留空使用系统PATH）
+    path: ""
+    # 转换选项
+    options:
+      - "--page-size A4"
+      - "--encoding UTF-8"
+      - "--margin-top 10mm"
+      - "--margin-bottom 10mm"
+      - "--margin-left 10mm"
+      - "--margin-right 10mm"
+  
+  # Word转换
+  word:
+    # 是否启用
+    enable: false
+    # pandoc路径（留空使用系统PATH）
+    path: ""
+    # 转换选项
+    options: []
+
+# 任务队列配置
+task:
+  # 最大并发任务数
+  max_concurrent: 5
+  # 任务超时时间（秒）
+  timeout: 3600
+  # 任务保留时间（秒，完成后保留多久）
+  retention: 86400
+
+# 日志配置
+log:
+  # 日志级别: debug, info, warn, error
+  level: "info"
+  # 日志文件路径（留空输出到控制台）
+  file: ""
+  # 日志文件最大大小（MB）
+  max_size: 100
+  # 保留日志文件数量
+  max_backups: 10
+  # 保留日志天数
+  max_age: 30
+
+# WebSocket配置
+websocket:
+  # 是否启用
+  enable: true
+  # 心跳间隔（秒）
+  ping_interval: 30
+  # 读超时（秒）
+  read_timeout: 60
+  # 写超时（秒）
+  write_timeout: 60
+
+# 管理员配置
+admin:
+  # 默认管理员用户名
+  default_username: "admin"
+  # 默认管理员密码（首次启动后请修改）
+  default_password: "admin123"
+  # 是否允许注册新用户
+  allow_register: true
+
+# 安全配置
+security:
+  # 是否启用CORS
+  cors_enable: true
+  # CORS允许的源
+  cors_origins:
+    - "*"
+  # 是否启用请求限流
+  rate_limit_enable: true
+  # 限流速率（请求/秒）
+  rate_limit: 100
+
+# 其他配置
+misc:
+  # 启动时打开浏览器
+  open_browser: false
+  # 图片转Base64（不下载图片，直接嵌入）
+  image_to_base64: true
+

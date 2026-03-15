@@ -1,0 +1,79 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+wxdown-server
+wxdown-server.exe
+
+# Test binary
+*.test
+
+# Output of the go coverage tool
+*.out
+coverage.txt
+coverage.html
+
+# Dependency directories
+vendor/
+
+# Go workspace file
+go.work
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.cursor/
+
+# OS
+.DS_Store
+Thumbs.db
+.DS_Store?
+
+# Project specific
+data/
+logs/
+*.db
+*.db-shm
+*.db-wal
+*.log
+config.yaml
+!config/config.yaml.example
+
+# Frontend
+web/node_modules/
+web/dist/
+web/.vite/
+web/.env.local
+web/.env.*.local
+web/.env
+web/build/
+
+# Build
+build/
+dist/
+tmp/
+temp/
+
+# Docker
+.dockerignore.bak
+docker-compose.override.yml
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Temporary files
+*.tmp
+*.temp
+

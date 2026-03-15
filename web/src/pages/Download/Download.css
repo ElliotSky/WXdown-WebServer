@@ -1,0 +1,28 @@
+/* ===== 下载文章页 ===== */
+.download-page__form-item.ant-form-item {
+  margin-bottom: 20px;
+}
+
+.download-page__form-item--last.ant-form-item {
+  margin-bottom: 0;
+}
+
+.download-page__url-row {
+  display: flex;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.download-page__url-input.ant-form-item {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+/* 响应式优化 */
+@media (max-width: 992px) {
+  .download-page .ant-col-lg-16,
+  .download-page .ant-col-lg-8 {
+    margin-bottom: 16px;
+  }
+}
+

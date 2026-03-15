@@ -1,0 +1,174 @@
+/* ===== 文章管理页 ===== */
+.articles-page__search {
+  width: 300px;
+}
+
+/* --- 两栏布局 --- */
+.articles-page__layout {
+  flex: 1;
+  min-height: 0;
+}
+
+.articles-page__column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* --- 左侧目录卡片 --- */
+.articles-page__folder-card,
+.articles-page__table-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.articles-page__folder-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.articles-page__folder-card .ant-card-head {
+  padding: 12px 20px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.articles-page__folder-card .ant-card-body {
+  padding: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.articles-page__table-card .ant-card-body {
+  padding: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- 目录列表项 --- */
+.articles-page__folder-item {
+  padding: 14px 20px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+.articles-page__folder-item:hover {
+  background: #fafafa;
+}
+
+.articles-page__folder-item--active {
+  background: #e6f4ff;
+  border-left: 3px solid #1677ff;
+  padding-left: 17px;
+}
+
+.articles-page__folder-item--active:hover {
+  background: #d4edff;
+}
+
+.articles-page__folder-item-content {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.articles-page__folder-icon {
+  font-size: 16px;
+  color: #8c8c8c;
+  transition: color 0.2s ease;
+}
+
+.articles-page__folder-icon--active {
+  color: #1677ff;
+}
+
+.articles-page__folder-name {
+  font-size: 14px;
+  color: #262626;
+  transition: color 0.2s ease;
+}
+
+.articles-page__folder-item--active .articles-page__folder-name {
+  color: #1677ff;
+  font-weight: 500;
+}
+
+.articles-page__folder-footer {
+  padding: 12px 20px;
+  border-top: 1px solid #f0f0f0;
+  background: #fafafa;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* --- 表格 --- */
+.articles-page__table {
+  font-size: 13px;
+}
+
+/* --- 空状态 --- */
+.articles-page__empty {
+  padding: 32px 16px;
+}
+
+.articles-page__empty-icon {
+  font-size: 48px;
+  color: #bfbfbf;
+}
+
+/* --- 预览弹窗 --- */
+.articles-page__preview-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+/* --- 文章信息单元格 --- */
+.articles-page__article-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.articles-page__article-title {
+  font-size: 15px;
+}
+
+.articles-page__btn-group {
+  width: 100%;
+}
+
+/* --- 软按钮变体（操作列） --- */
+.articles-page__soft-btn {
+  background: transparent;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.articles-page__soft-btn--primary {
+  color: #1677ff;
+  border-color: #b7d6ff;
+}
+
+.articles-page__soft-btn--success {
+  color: #52c41a;
+  border-color: #b7eb8f;
+}
+
+.articles-page__soft-btn--muted {
+  color: #595959;
+  border-color: #d9d9d9;
+}
+

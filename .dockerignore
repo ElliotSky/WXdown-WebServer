@@ -1,0 +1,77 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Documentation
+README.md
+QUICK_START.md
+docs/
+*.md
+
+# CI/CD
+.github/
+
+# Docker
+docker/
+docker-compose.yml
+.dockerignore
+
+# Development files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+.DS_Store?
+
+# Test files
+tests/
+*_test.go
+*.test
+
+# Build artifacts
+build/
+dist/
+tmp/
+temp/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Logs and data
+logs/
+data/
+*.log
+*.db
+
+# Frontend development files
+web/node_modules/
+web/.vite/
+web/.env*
+web/dist/
+
+# Config files (use config.yaml.example as template)
+config.yaml
+!config/config.yaml.example
+
+# Go workspace
+go.work
+
+# Coverage
+*.out
+coverage.txt
+coverage.html
+
+# Backup files
+*.bak
+*.backup
+
+# Scripts (keep start.sh for reference but don't copy)
+start.sh
+
