@@ -96,14 +96,19 @@ task:
 log:
   # 日志级别: debug, info, warn, error
   level: "info"
-  # 日志文件路径（留空输出到控制台）
-  file: ""
+  # 日志文件路径：
+  # - 留空：输出到控制台
+  # - 非空：写入文件（当 max_size/max_backups/max_age 任一 >0 时启用轻量轮转）
+  file: "./logs/app.log"
   # 日志文件最大大小（MB）
   max_size: 100
   # 保留日志文件数量
   max_backups: 10
   # 保留日志天数
-  max_age: 30
+  max_age: 7
+  #
+  # 安全说明：
+  # - 访问日志会对 URL query 中的 token/secret/signature 等敏感参数做脱敏（不会把原文写进日志）
 
 # WebSocket配置
 websocket:

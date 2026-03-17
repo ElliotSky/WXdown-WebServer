@@ -10,12 +10,12 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      # 数据目录（持久化存储）
-      - ../data:/app/data
-      # 配置文件（从示例文件创建）
-      - ../config/config.yaml:/app/config/config.yaml:ro
+      # 数据目录
+      - ../data:/home/wxdown/data
+      # 配置文件
+      - ../config/config.yaml:/home/wxdown/config/config.yaml:ro
       # 日志目录
-      - ../logs:/app/logs
+      - ../logs:/home/wxdown/logs
     environment:
       - GIN_MODE=release
       - TZ=Asia/Shanghai

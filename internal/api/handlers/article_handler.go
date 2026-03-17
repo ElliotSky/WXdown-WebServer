@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -10,7 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"wxdown-webserver-v3/internal/api/middleware"
+	"wxdown-webserver-v3/internal/api/response"
 	"wxdown-webserver-v3/internal/repository"
+	"wxdown-webserver-v3/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 )
@@ -54,10 +55,7 @@ func (h *ArticleHandler) GetArticles(c *gin.Context) {
 
 	articles, total, err := h.articleRepo.GetByUserID(userID, page, pageSize, folder, keyword, archived)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": "获取文章列表失败: " + err.Error(),
-		})
+		response.Error(c, http.StatusInternalServerError, "获取文章列表失败", "article_list_failed", err, "user_id", userID, "page", page, "page_size", pageSize)
 		return
 	}
 
@@ -101,10 +99,15 @@ func (h *ArticleHandler) GetArticle(c *gin.Context) {
 
 // DeleteArticle 删除文章
 func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
+	l := logger.L()
+	if rid := logger.RequestIDFromContext(c.Request.Context()); rid != "" {
+		l = l.With("rid", rid)
+	}
+
 	userID := middleware.GetUserID(c)
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		log.Printf("删除文章失败: 无效的文章ID - %v", err)
+		l.Warn("article_delete_bad_id", "user_id", userID, "id", c.Param("id"), "err", err)
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
 			"message": "无效的文章ID",
@@ -112,12 +115,12 @@ func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 		return
 	}
 
-	log.Printf("尝试删除文章: userID=%d, articleID=%d", userID, id)
+	l.Info("article_delete_begin", "user_id", userID, "article_id", id)
 
 	// 先获取文章信息，用于删除本地文件
 	article, err := h.articleRepo.GetByID(userID, uint(id))
 	if err != nil {
-		log.Printf("删除文章失败: 文章不存在或不属于当前用户 - userID=%d, articleID=%d, error=%v", userID, id, err)
+		l.Warn("article_delete_not_found", "user_id", userID, "article_id", id, "err", err)
 		c.JSON(http.StatusNotFound, gin.H{
 			"code":    404,
 			"message": "文章不存在",
@@ -129,9 +132,7 @@ func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 	htmlPath := article.LocalPath
 	if htmlPath != "" {
 		if err := os.Remove(htmlPath); err != nil && !os.IsNotExist(err) {
-			log.Printf("删除文章HTML文件失败: path=%s, error=%v", htmlPath, err)
-		} else {
-			log.Printf("已删除文章HTML文件: path=%s", htmlPath)
+			l.Debug("article_delete_file_failed", "user_id", userID, "article_id", id, "type", "html", "path", htmlPath, "err", err)
 		}
 	}
 
@@ -144,9 +145,7 @@ func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 	pdfPath := filepath.Join(htmlDir, "..", "pdf", baseNameWithoutExt+".pdf")
 	if _, err := os.Stat(pdfPath); err == nil {
 		if err := os.Remove(pdfPath); err != nil && !os.IsNotExist(err) {
-			log.Printf("删除文章PDF文件失败: path=%s, error=%v", pdfPath, err)
-		} else {
-			log.Printf("已删除文章PDF文件: path=%s", pdfPath)
+			l.Debug("article_delete_file_failed", "user_id", userID, "article_id", id, "type", "pdf", "path", pdfPath, "err", err)
 		}
 	}
 
@@ -154,18 +153,13 @@ func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 	wordPath := filepath.Join(htmlDir, "..", "word", baseNameWithoutExt+".docx")
 	if _, err := os.Stat(wordPath); err == nil {
 		if err := os.Remove(wordPath); err != nil && !os.IsNotExist(err) {
-			log.Printf("删除文章Word文件失败: path=%s, error=%v", wordPath, err)
-		} else {
-			log.Printf("已删除文章Word文件: path=%s", wordPath)
+			l.Debug("article_delete_file_failed", "user_id", userID, "article_id", id, "type", "word", "path", wordPath, "err", err)
 		}
 	}
 	
 	if err := h.articleRepo.Delete(userID, uint(id)); err != nil {
-		log.Printf("删除文章失败: userID=%d, articleID=%d, error=%v", userID, id, err)
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": "删除文章失败: " + err.Error(),
-		})
+		l.Error("article_delete_db_failed", "user_id", userID, "article_id", id, "err", err)
+		response.Error(c, http.StatusInternalServerError, "删除文章失败", "article_delete_db_failed", err, "user_id", userID, "article_id", id)
 		return
 	}
 
@@ -174,22 +168,20 @@ func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 	if folder != "" {
 		hasArticles, err := h.articleRepo.HasArticlesInFolder(userID, folder)
 		if err != nil {
-			log.Printf("检查文件夹文章数量失败: userID=%d, folder=%s, error=%v", userID, folder, err)
+			l.Debug("article_delete_folder_check_failed", "user_id", userID, "folder", folder, "err", err)
 		} else if !hasArticles {
 			// 公众号文件夹路径：.../<username>/<folder>
 			// 当前 htmlDir 为 .../<username>/<folder>/html
 			articleRoot := filepath.Dir(htmlDir) // 去掉 html
 			if articleRoot != "" {
 				if err := os.RemoveAll(articleRoot); err != nil {
-					log.Printf("删除公众号文件夹失败: path=%s, error=%v", articleRoot, err)
-				} else {
-					log.Printf("已删除公众号文件夹及其资源: path=%s", articleRoot)
+					l.Debug("article_delete_folder_remove_failed", "user_id", userID, "folder", folder, "path", articleRoot, "err", err)
 				}
 			}
 		}
 	}
 
-	log.Printf("删除文章成功: userID=%d, articleID=%d", userID, id)
+	l.Info("article_delete_success", "user_id", userID, "article_id", id)
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
 		"message": "删除成功",
@@ -210,10 +202,7 @@ func (h *ArticleHandler) GetFolders(c *gin.Context) {
 
 	folders, err := h.articleRepo.GetFolders(userID, archived)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": "获取文件夹列表失败: " + err.Error(),
-		})
+		response.Error(c, http.StatusInternalServerError, "获取文件夹列表失败", "article_folders_failed", err, "user_id", userID, "archived", archived)
 		return
 	}
 
@@ -255,10 +244,7 @@ func (h *ArticleHandler) updateArchiveStatus(c *gin.Context, archived bool) {
 	}
 
 	if err := h.articleRepo.UpdateArchiveStatus(userID, uint(id), archived); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": "更新文章归档状态失败: " + err.Error(),
-		})
+		response.Error(c, http.StatusInternalServerError, "更新文章归档状态失败", "article_archive_update_failed", err, "user_id", userID, "article_id", id, "archived", archived)
 		return
 	}
 
@@ -296,10 +282,7 @@ func (h *ArticleHandler) PreviewArticle(c *gin.Context) {
 	// 读取HTML文件
 	htmlContent, err := os.ReadFile(article.LocalPath)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": "读取HTML文件失败: " + err.Error(),
-		})
+		response.Error(c, http.StatusInternalServerError, "读取HTML文件失败", "article_preview_read_failed", err, "user_id", userID, "article_id", id)
 		return
 	}
 

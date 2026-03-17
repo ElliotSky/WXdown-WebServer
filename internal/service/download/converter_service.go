@@ -12,6 +12,7 @@ import (
 	"wxdown-webserver-v3/internal/repository"
 	"wxdown-webserver-v3/internal/websocket"
 	"wxdown-webserver-v3/pkg/converter"
+	"wxdown-webserver-v3/pkg/logger"
 )
 
 // ConverterService 格式转换服务
@@ -59,6 +60,14 @@ func (s *ConverterService) ConvertArticle(ctx context.Context, userID uint, arti
 		return fmt.Errorf("创建任务失败: %w", err)
 	}
 
+	l := logger.WithOp(ctx, "convert_article",
+		"user_id", userID,
+		"task_id", task.ID,
+		"article_id", articleID,
+		"convert_type", convertType,
+	)
+	l.Info("convert_start")
+
 	// 使用标志位跟踪是否已经设置了错误信息
 	errorSet := false
 	defer func() {
@@ -78,6 +87,7 @@ func (s *ConverterService) ConvertArticle(ctx context.Context, userID uint, arti
 	switch convertType {
 	case "pdf":
 		if !s.cfg.Converter.PDF.Enable {
+			l.Warn("convert_pdf_disabled")
 			return fmt.Errorf("PDF转换未启用")
 		}
 
@@ -91,12 +101,13 @@ func (s *ConverterService) ConvertArticle(ctx context.Context, userID uint, arti
 		// 旧版逻辑：通过 HTTP URL 获取，wkhtmltopdf 访问本机 /wx/ 静态路由
 		htmlURL := s.generateHTMLURL(article.LocalPath)
 
-		// 输出调试信息
-		fmt.Printf("PDF转换调试信息:\n")
-		fmt.Printf("  HTML文件路径: %s\n", article.LocalPath)
-		fmt.Printf("  HTML访问URL: %s\n", htmlURL)
-		fmt.Printf("  PDF输出路径: %s\n", pdfPath)
-		fmt.Printf("  wkhtmltopdf路径: %s\n", s.cfg.Converter.PDF.Path)
+		// 调试信息（默认 level=info 时不会输出）
+		l.Debug("pdf_convert_debug",
+			"html_path", article.LocalPath,
+			"html_url", htmlURL,
+			"pdf_path", pdfPath,
+			"wkhtmltopdf", s.cfg.Converter.PDF.Path,
+		)
 
 		// 执行PDF转换（复用旧版逻辑：HTTP模式 + 忽略加载错误）
 		runningTask, _ := s.taskRepo.UpdateStatus(userID, task.ID, model.TaskStatusRunning, 50, "正在转换为PDF...")
@@ -105,6 +116,7 @@ func (s *ConverterService) ConvertArticle(ctx context.Context, userID uint, arti
 		}
 		if err := converter.ToPDF(pdfPath, htmlURL, s.cfg.Converter.PDF.Path, s.cfg.Converter.PDF.Options); err != nil {
 			errorSet = true
+			l.Warn("convert_pdf_failed", "err", err)
 			failedTask, _ := s.taskRepo.UpdateStatus(userID, task.ID, model.TaskStatusFailed, 50, fmt.Sprintf("PDF转换失败: %v", err))
 			if failedTask != nil && s.hub != nil {
 				s.notifyTaskUpdate(failedTask)
@@ -124,9 +136,11 @@ func (s *ConverterService) ConvertArticle(ctx context.Context, userID uint, arti
 		if completedTask != nil && s.hub != nil {
 			s.notifyTaskUpdate(completedTask)
 		}
+		l.Info("convert_done", "status", string(model.TaskStatusCompleted))
 
 	case "word":
 		if !s.cfg.Converter.Word.Enable {
+			l.Warn("convert_word_disabled")
 			return fmt.Errorf("Word转换未启用")
 		}
 
@@ -144,6 +158,7 @@ func (s *ConverterService) ConvertArticle(ctx context.Context, userID uint, arti
 		}
 		if err := converter.ToWord(article.LocalPath, wordPath, s.cfg.Converter.Word.Path, s.cfg.Converter.Word.Options); err != nil {
 			errorSet = true
+			l.Warn("convert_word_failed", "err", err)
 			// ToWord 返回的错误已经包含 "Word转换失败: " 前缀，直接使用
 			failedTask, _ := s.taskRepo.UpdateStatus(userID, task.ID, model.TaskStatusFailed, 50, err.Error())
 			if failedTask != nil && s.hub != nil {
@@ -164,7 +179,9 @@ func (s *ConverterService) ConvertArticle(ctx context.Context, userID uint, arti
 		if completedTask != nil && s.hub != nil {
 			s.notifyTaskUpdate(completedTask)
 		}
+		l.Info("convert_done", "status", string(model.TaskStatusCompleted))
 	default:
+		l.Warn("convert_type_unsupported")
 		return fmt.Errorf("不支持的转换类型: %s", convertType)
 	}
 

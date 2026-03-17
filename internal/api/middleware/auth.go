@@ -3,6 +3,8 @@ package middleware
 import (
 	"net/http"
 	"wxdown-webserver-v3/pkg/auth"
+	"wxdown-webserver-v3/pkg/logger"
+	"wxdown-webserver-v3/internal/api/response"
 
 	"github.com/gin-gonic/gin"
 )
@@ -16,6 +18,11 @@ const (
 // AuthMiddleware JWT认证中间件
 func AuthMiddleware(jwtMgr *auth.JWTManager) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		l := logger.L()
+		if rid := logger.RequestIDFromContext(c.Request.Context()); rid != "" {
+			l = l.With("rid", rid)
+		}
+
 		// 从Header获取token
 		tokenString := auth.ExtractTokenFromHeader(c.GetHeader("Authorization"))
 		
@@ -25,6 +32,7 @@ func AuthMiddleware(jwtMgr *auth.JWTManager) gin.HandlerFunc {
 		}
 		
 		if tokenString == "" {
+			l.Warn("auth_missing_token", "path", c.Request.URL.Path, "method", c.Request.Method)
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"code":    401,
 				"message": "未提供认证token",
@@ -36,10 +44,8 @@ func AuthMiddleware(jwtMgr *auth.JWTManager) gin.HandlerFunc {
 		// 验证token
 		claims, err := jwtMgr.ValidateToken(tokenString)
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"code":    401,
-				"message": "无效的token: " + err.Error(),
-			})
+			l.Warn("auth_invalid_token", "path", c.Request.URL.Path, "method", c.Request.Method, "err", err)
+			response.Error(c, http.StatusUnauthorized, "无效的token", "auth_invalid_token", err)
 			c.Abort()
 			return
 		}

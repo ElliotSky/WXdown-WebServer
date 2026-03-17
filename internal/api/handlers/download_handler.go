@@ -1,14 +1,15 @@
 package handlers
 
 import (
-	"log"
 	"net/http"
 	"strings"
 	"wxdown-webserver-v3/internal/api/middleware"
+	"wxdown-webserver-v3/internal/api/response"
 	"wxdown-webserver-v3/internal/model"
 	"wxdown-webserver-v3/internal/repository"
 	"wxdown-webserver-v3/internal/service/collection"
 	"wxdown-webserver-v3/internal/service/task"
+	"wxdown-webserver-v3/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 )
@@ -44,33 +45,32 @@ type DownloadResponse struct {
 
 // DownloadArticle 下载单个文章
 func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
+	l := logger.L()
+	if rid := logger.RequestIDFromContext(c.Request.Context()); rid != "" {
+		l = l.With("rid", rid)
+	}
+
 	userID := middleware.GetUserID(c)
 
 	var req DownloadRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": "请求参数错误: " + err.Error(),
-		})
+		l.Debug("download_bad_request", "user_id", userID, "err", err)
+		response.Error(c, http.StatusBadRequest, "请求参数错误", "download_bad_request", err, "user_id", userID)
 		return
 	}
 
 	// 验证URL
 	if err := ValidateURL(req.URL); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": "URL验证失败: " + err.Error(),
-		})
+		l.Warn("download_url_invalid", "user_id", userID, "url", req.URL, "err", err)
+		response.Error(c, http.StatusBadRequest, "URL验证失败", "download_url_invalid", err, "user_id", userID, "url", req.URL)
 		return
 	}
 
 	// 验证文件夹名称（如果提供）
 	if req.Folder != "" {
 		if err := ValidateFolder(req.Folder); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"code":    400,
-				"message": "文件夹名称验证失败: " + err.Error(),
-			})
+			l.Warn("download_folder_invalid", "user_id", userID, "folder", req.Folder, "err", err)
+			response.Error(c, http.StatusBadRequest, "文件夹名称验证失败", "download_folder_invalid", err, "user_id", userID, "folder", req.Folder)
 			return
 		}
 	}
@@ -78,6 +78,7 @@ func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
 	// 检查是否已存在相同URL的文章
 	existingArticle, err := h.articleRepo.GetByURL(userID, req.URL)
 	if err == nil && existingArticle != nil {
+		l.Info("download_conflict_article_exists", "user_id", userID, "url", req.URL, "article_id", existingArticle.ID)
 		c.JSON(http.StatusConflict, gin.H{
 			"code":    409,
 			"message": "该URL的文章已存在",
@@ -92,6 +93,7 @@ func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
 	// 检查是否有相同URL的待处理或运行中的任务
 	existingTask, err := h.taskRepo.GetPendingOrRunningTaskByURL(userID, req.URL)
 	if err == nil && existingTask != nil {
+		l.Info("download_conflict_task_exists", "user_id", userID, "url", req.URL, "task_id", existingTask.ID, "status", existingTask.Status)
 		c.JSON(http.StatusConflict, gin.H{
 			"code":    409,
 			"message": "该URL的下载任务已存在或正在处理中",
@@ -108,10 +110,8 @@ func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
 		// 解析合集
 		collectionResults, err := h.collectionService.ParseCollection(req.URL)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"code":    500,
-				"message": "解析合集失败: " + err.Error(),
-			})
+			l.Error("download_collection_parse_failed", "user_id", userID, "url", req.URL, "err", err)
+			response.Error(c, http.StatusInternalServerError, "解析合集失败", "download_collection_parse_failed", err, "user_id", userID, "url", req.URL)
 			return
 		}
 
@@ -128,7 +128,7 @@ func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
 				folderName = result.Name
 			}
 
-			log.Printf("合集 %s 包含 %d 篇文章", result.Name, len(result.URLs))
+			l.Info("download_collection_parsed", "user_id", userID, "name", result.Name, "count", len(result.URLs))
 			totalURLs += len(result.URLs)
 
 			for _, articleURL := range result.URLs {
@@ -157,7 +157,7 @@ func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
 
 				if err := h.taskQueue.AddTask(newTask); err != nil {
 					skipped++
-					log.Printf("创建任务失败: %v", err)
+					l.Warn("download_task_create_failed", "user_id", userID, "url", articleURL, "err", err)
 					continue
 				}
 
@@ -165,6 +165,14 @@ func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
 			}
 		}
 
+		l.Info("download_collection_tasks_created",
+			"user_id", userID,
+			"collections", len(collectionResults),
+			"total_urls", totalURLs,
+			"success", len(taskIDs),
+			"skipped", skipped,
+			"conflicts", conflicts,
+		)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 200,
 			"message": "合集解析成功",
@@ -191,13 +199,12 @@ func (h *DownloadHandler) DownloadArticle(c *gin.Context) {
 
 	// 添加到任务队列
 	if err := h.taskQueue.AddTask(newTask); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": "创建下载任务失败: " + err.Error(),
-		})
+		l.Error("download_task_create_failed", "user_id", userID, "url", req.URL, "err", err)
+		response.Error(c, http.StatusInternalServerError, "创建下载任务失败", "download_task_create_failed", err, "user_id", userID, "url", req.URL)
 		return
 	}
 
+	l.Info("download_task_created", "user_id", userID, "task_id", newTask.ID, "url", req.URL)
 	c.JSON(http.StatusOK, gin.H{
 		"code": 200,
 		"data": DownloadResponse{
@@ -214,33 +221,32 @@ type BatchDownloadRequest struct {
 
 // BatchDownload 批量下载
 func (h *DownloadHandler) BatchDownload(c *gin.Context) {
+	l := logger.L()
+	if rid := logger.RequestIDFromContext(c.Request.Context()); rid != "" {
+		l = l.With("rid", rid)
+	}
+
 	userID := middleware.GetUserID(c)
 
 	var req BatchDownloadRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": "请求参数错误: " + err.Error(),
-		})
+		l.Debug("batch_download_bad_request", "user_id", userID, "err", err)
+		response.Error(c, http.StatusBadRequest, "请求参数错误", "batch_download_bad_request", err, "user_id", userID)
 		return
 	}
 
 	// 验证批量URL列表
 	if err := ValidateBatchURLs(req.URLs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": "批量URL验证失败: " + err.Error(),
-		})
+		l.Warn("batch_download_urls_invalid", "user_id", userID, "err", err)
+		response.Error(c, http.StatusBadRequest, "批量URL验证失败", "batch_download_urls_invalid", err, "user_id", userID)
 		return
 	}
 
 	// 验证文件夹名称（如果提供）
 	if req.Folder != "" {
 		if err := ValidateFolder(req.Folder); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"code":    400,
-				"message": "文件夹名称验证失败: " + err.Error(),
-			})
+			l.Warn("batch_download_folder_invalid", "user_id", userID, "folder", req.Folder, "err", err)
+			response.Error(c, http.StatusBadRequest, "文件夹名称验证失败", "batch_download_folder_invalid", err, "user_id", userID, "folder", req.Folder)
 			return
 		}
 	}
@@ -275,12 +281,20 @@ func (h *DownloadHandler) BatchDownload(c *gin.Context) {
 
 		if err := h.taskQueue.AddTask(newTask); err != nil {
 			skipped = append(skipped, url)
+			l.Warn("batch_download_task_create_failed", "user_id", userID, "url", url, "err", err)
 			continue // 跳过失败的任务
 		}
 
 		taskIDs = append(taskIDs, newTask.ID)
 	}
 
+	l.Info("batch_download_tasks_created",
+		"user_id", userID,
+		"total", len(req.URLs),
+		"success", len(taskIDs),
+		"skipped", len(skipped),
+		"conflicts", len(conflicts),
+	)
 	c.JSON(http.StatusOK, gin.H{
 		"code": 200,
 		"data": gin.H{

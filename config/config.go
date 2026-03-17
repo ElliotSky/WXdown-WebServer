@@ -2,9 +2,9 @@ package config
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
+	"log/slog"
 
 	"gopkg.in/yaml.v3"
 )
@@ -102,10 +102,10 @@ type TaskConfig struct {
 // LogConfig 日志配置
 type LogConfig struct {
 	Level      string `yaml:"level"`       // debug, info, warn, error
-	File       string `yaml:"file"`        // 留空输出到控制台
-	MaxSize    int    `yaml:"max_size"`     // MB
-	MaxBackups int    `yaml:"max_backups"`
-	MaxAge     int    `yaml:"max_age"`     // 天
+	File       string `yaml:"file"`        // 留空输出到控制台；非空写文件
+	MaxSize    int    `yaml:"max_size"`     // MB（>0 启用按大小轮转）
+	MaxBackups int    `yaml:"max_backups"`  // >0 仅保留最新 N 个轮转文件
+	MaxAge     int    `yaml:"max_age"`     // 天（>0 删除超过天数的轮转文件）
 }
 
 // WebSocketConfig WebSocket配置
@@ -189,7 +189,9 @@ func LoadConfig(configPath string) (*Config, error) {
 // GetConfig 获取全局配置
 func GetConfig() *Config {
 	if globalConfig == nil {
-		log.Fatal("配置未初始化，请先调用 LoadConfig")
+		// 配置未初始化属于启动/编程错误：直接输出到控制台（stderr）
+		_, _ = fmt.Fprintln(os.Stderr, "配置未初始化，请先调用 LoadConfig")
+		os.Exit(1)
 	}
 	return globalConfig
 }
@@ -291,7 +293,9 @@ func setDefaults(config *Config) {
 // validateConfig 验证配置
 func validateConfig(config *Config) error {
 	if config.JWT.Secret == "change-me-in-production" || len(config.JWT.Secret) < 32 {
-		log.Println("警告: JWT密钥未设置或太短，生产环境请使用强密钥（至少32字符）")
+		// 注意：此处发生在 logger.Init 之前，不能依赖 pkg/logger（避免循环依赖）。
+		// logger.Init 完成后会接管 slog.Default 的输出格式。
+		slog.Warn("JWT密钥未设置或太短，生产环境请使用强密钥（至少32字符）", "op", "config_jwt_secret_weak")
 	}
 
 	// 确保数据目录存在

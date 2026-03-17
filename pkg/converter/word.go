@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"wxdown-webserver-v3/pkg/logger"
 )
 
 // ToWord HTML转Word
@@ -62,7 +64,7 @@ func ToWord(inputPath, outputPath, pandocPath string, options []string) error {
 		return fmt.Errorf("Word转换失败：文件未生成 - %w", err)
 	}
 
-	fmt.Printf("Word转换成功：%s\n", outputPath)
+	logger.L().Info("word_convert_success", "output_path", outputPath)
 	return nil
 }
 

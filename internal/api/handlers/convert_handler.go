@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"wxdown-webserver-v3/internal/api/middleware"
+	"wxdown-webserver-v3/internal/api/response"
 	"wxdown-webserver-v3/internal/service/download"
 
 	"github.com/gin-gonic/gin"
@@ -41,10 +42,7 @@ func (h *ConvertHandler) ConvertArticle(c *gin.Context) {
 
 	var req ConvertRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code":    400,
-			"message": "请求参数错误: " + err.Error(),
-		})
+		response.Error(c, http.StatusBadRequest, "请求参数错误", "convert_bad_request", err, "user_id", userID, "article_id", id)
 		return
 	}
 

@@ -32,11 +32,20 @@ client.interceptors.response.use(
   },
   (error) => {
     if (error.response) {
-      // 401未授权，清除token并跳转到登录页
+      // 401未授权：对“登录/注册/刷新token”请求不要强制跳转，
+      // 否则密码错误等场景会刷新页面，导致前端提示无法显示。
       if (error.response.status === 401) {
-        localStorage.removeItem('token')
-        localStorage.removeItem('refresh_token')
-        window.location.href = '/login'
+        const reqUrl: string = error.config?.url || ''
+        const isAuthEndpoint =
+          reqUrl.includes('/auth/login') ||
+          reqUrl.includes('/auth/register') ||
+          reqUrl.includes('/auth/refresh')
+
+        if (!isAuthEndpoint) {
+          localStorage.removeItem('token')
+          localStorage.removeItem('refresh_token')
+          window.location.href = '/login'
+        }
       }
       return Promise.reject(error.response.data || error)
     }

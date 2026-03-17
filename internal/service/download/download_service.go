@@ -5,7 +5,6 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"fmt"
-	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"wxdown-webserver-v3/internal/model"
 	"wxdown-webserver-v3/internal/repository"
 	"wxdown-webserver-v3/pkg/downloader"
+	"wxdown-webserver-v3/pkg/logger"
 	"wxdown-webserver-v3/pkg/parser"
 )
 
@@ -51,6 +51,13 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 
 	userID := task.UserID
 	articleURL := task.URL
+	l := logger.WithOp(ctx, "download_article",
+		"user_id", userID,
+		"task_id", task.ID,
+		"url", articleURL,
+	)
+	start := time.Now()
+	l.Info("download_start")
 
 	// 更新任务进度
 	updateProgress := func(progress int, msg string) {
@@ -64,6 +71,7 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 		if currentTask != nil && currentTask.Status == model.TaskStatusRunning {
 			// 只有在仍然是运行状态时才更新为失败（可能已经被其他地方更新了）
 			_, _ = s.taskRepo.UpdateStatus(userID, task.ID, model.TaskStatusFailed, 100, "下载中断")
+			l.Warn("download_interrupted", "duration_ms", time.Since(start).Milliseconds())
 		}
 	}()
 
@@ -72,6 +80,7 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 	// 与旧版保持一致：不添加额外的请求头，只使用默认的User-Agent
 	htmlContent, err := s.httpClient.Request("GET", articleURL, nil, nil)
 	if err != nil {
+		l.Warn("download_html_failed", "err", err, "duration_ms", time.Since(start).Milliseconds())
 		// 检查任务是否已经被更新（避免重复更新）
 		currentTask, _ := s.taskRepo.GetByID(userID, task.ID)
 		if currentTask != nil && currentTask.Status != model.TaskStatusFailed {
@@ -85,6 +94,7 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 	updateProgress(20, "正在解析HTML...")
 	articleInfo, resources, processedHTML, err := parser.ParseHTML(htmlContent, articleURL)
 	if err != nil {
+		l.Warn("parse_html_failed", "err", err, "duration_ms", time.Since(start).Milliseconds())
 		// 检查任务是否已经被更新（避免重复更新）
 		currentTask, _ := s.taskRepo.GetByID(userID, task.ID)
 		if currentTask != nil && currentTask.Status != model.TaskStatusFailed {
@@ -141,7 +151,7 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 	// 并使用 filepath.Join 安全拼接，理论上路径应该是安全的
 	// 这里只做最后的防御性检查
 	if strings.Contains(userDataPath, "..") {
-		log.Printf("[路径验证失败] 检测到路径遍历字符: %s", userDataPath)
+		l.Warn("path_traversal_detected", "path", userDataPath)
 		return nil, fmt.Errorf("路径验证失败：检测到路径遍历字符")
 	}
 
@@ -192,7 +202,7 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 	resourceReplacements, err := s.downloadResources(ctx, userDataPath, cssDir, resources)
 	if err != nil {
 		// 资源下载失败不影响HTML保存
-		fmt.Printf("资源下载部分失败: %v\n", err)
+		l.Warn("resource_download_partial_failed", "err", err)
 	}
 
 	// 5. 替换HTML中的资源链接 (85%)
@@ -202,7 +212,7 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 		if embeddedHTML, embedErr := parser.EmbedLocalImagesAsBase64(finalHTML, filepath.Dir(htmlPath)); embedErr == nil {
 			finalHTML = embeddedHTML
 		} else {
-			log.Printf("图片base64嵌入失败（已忽略）: %v", embedErr)
+			l.Debug("image_base64_embed_failed_ignored", "err", embedErr)
 		}
 	}
 
@@ -249,6 +259,8 @@ func (s *DownloadService) DownloadArticle(ctx context.Context, task *model.Task,
 	task.Status = model.TaskStatusCompleted
 	task.ArticleID = &article.ID
 	_, _ = s.taskRepo.UpdateStatus(userID, task.ID, model.TaskStatusCompleted, 100, "")
+
+	l.Info("download_done", "article_id", article.ID, "folder", folder, "duration_ms", time.Since(start).Milliseconds())
 
 	// 9. 可选：异步转换PDF/Word（不阻塞）
 	// 转换功能在单独的API中调用，不在这里自动执行
@@ -420,6 +432,10 @@ func (s *DownloadService) downloadResources(ctx context.Context, basePath, cssDi
 			}
 			mu.Lock()
 			replacements[res.URL] = relativePath
+			// 如果该资源在脚本文本中出现过（图集类页面），也注册一份映射用于脚本替换
+			if res.ScriptTarget != "" {
+				replacements[res.ScriptTarget] = relativePath
+			}
 			mu.Unlock()
 		}(resource, resourceIndex)
 		resourceIndex++

@@ -5,10 +5,14 @@
 FROM golang:1.23-alpine AS builder
 
 LABEL maintainer="WXdown-Webserver"
-LABEL version="3.0"
 LABEL description="微信公众号文章离线保存系统"
 
 WORKDIR /build
+
+# 多架构构建参数（配合 buildx 使用）
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+ARG WXDOWN_VERSION=3.0
 
 # 安装必要的构建工具
 RUN apk add --no-cache git make gcc musl-dev
@@ -21,8 +25,8 @@ RUN go mod download
 COPY . .
 
 # 构建应用（禁用 CGO，静态链接）
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
-    -ldflags="-w -s -X main.version=3.0" \
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
+    -ldflags="-w -s -X main.version=${WXDOWN_VERSION}" \
     -o wxdown-server \
     cmd/server/main.go
 
@@ -59,20 +63,20 @@ RUN apk add --no-cache \
 RUN addgroup -g 1000 wxdown && \
     adduser -D -u 1000 -G wxdown wxdown
 
-WORKDIR /app
+WORKDIR /home/wxdown
 
 # 从构建阶段复制二进制文件
-COPY --from=builder /build/wxdown-server /app/wxdown-server
+COPY --from=builder /build/wxdown-server /home/wxdown/wxdown-server
 
 # 从前端构建阶段复制静态文件
-COPY --from=frontend-builder --chown=wxdown:wxdown /frontend/dist /app/web/dist
+COPY --from=frontend-builder --chown=wxdown:wxdown /frontend/dist /home/wxdown/web/dist
 
 # 复制配置文件示例
-COPY --chown=wxdown:wxdown config/config.yaml.example /app/config/config.yaml.example
+COPY --chown=wxdown:wxdown config/config.yaml.example /home/wxdown/config/config.yaml.example
 
 # 创建必要的目录
-RUN mkdir -p data logs config && \
-    chown -R wxdown:wxdown /app
+RUN mkdir -p /home/wxdown/data /home/wxdown/logs /home/wxdown/config && \
+    chown -R wxdown:wxdown /home/wxdown
 
 # 切换到非root用户
 USER wxdown

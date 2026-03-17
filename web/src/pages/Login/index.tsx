@@ -33,11 +33,21 @@ export default function Login() {
         }
         navigate('/')
       } else {
-        message.error(response.message || (registerMode ? '注册失败' : '登录失败'))
+        if (!registerMode && response.code === 401) {
+          message.error(response.message || '用户名或密码错误')
+        } else {
+          message.error(response.message || (registerMode ? '注册失败' : '登录失败'))
+        }
       }
     } catch (error: any) {
+      const errMsg =
+        error?.message ||
+        error?.msg ||
+        error?.error_message ||
+        error?.error?.message ||
+        (typeof error === 'string' ? error : '')
       message.error(
-        error.message || (registerMode ? '注册失败，请检查输入信息' : '登录失败，请检查用户名和密码'),
+        errMsg || (registerMode ? '注册失败，请检查输入信息' : '用户名或密码错误'),
       )
     } finally {
       setLoading(false)
@@ -147,7 +157,7 @@ export default function Login() {
         <p className="login-page__hint">
           请在 100 字以内尽量详细描述：
           <br />
-          - 能联系到您的方式（邮箱等）
+          - 您的用户名 / 能联系到您的方式（邮箱等）
           <br />
           - 您存过的文章标题或公众号，用于确认号主身份
         </p>
@@ -157,7 +167,7 @@ export default function Login() {
           showCount
           value={forgotMessage}
           onChange={(e) => setForgotMessage(e.target.value)}
-          placeholder="例如：我的邮箱是 xxx@example.com，之前主要存了公众号「XXX」的文章……（最多100字）"
+          placeholder="例如：我的用户名是 xxx，我的邮箱是 xxx@example.com，之前主要存了公众号「XXX」的文章……（最多100字）"
         />
       </Modal>
     </div>

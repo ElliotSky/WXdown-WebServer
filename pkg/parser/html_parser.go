@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"html"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -32,12 +33,16 @@ type Resource struct {
 	Type      string // image, audio, video, css, js
 	URL       string
 	LocalPath string
+	// ScriptTarget 用于“图集/脚本渲染类页面”的字符串替换：
+	// 微信图集页面的图片 URL 往往只出现在 script 文本中（例如 picture_page_info_list），需要把脚本内的 URL 也替换成本地路径。
+	// 该字段保存“脚本中原始出现的字符串”（可能包含 \x26amp;、\u0026 等转义），用于后续精准替换。
+	ScriptTarget string
 	Alt       string // 图片alt文本
 }
 
-// ParseHTML 解析HTML并提取信息
+// parseArticleHTML 解析“普通文章”HTML并提取信息
 // 返回：文章信息、资源列表、处理后的HTML内容
-func ParseHTML(htmlContent []byte, baseURL string) (*ArticleInfo, []Resource, []byte, error) {
+func parseArticleHTML(htmlContent []byte, baseURL string) (*ArticleInfo, []Resource, []byte, error) {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(htmlContent))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("解析HTML失败: %w", err)
@@ -64,12 +69,6 @@ func ParseHTML(htmlContent []byte, baseURL string) (*ArticleInfo, []Resource, []
 		info.PublishTime = publishTime
 	}
 
-	// 检测文章类型（普通文章 vs 图集）
-	// 旧版逻辑：普通文章有 #activity-name 和 #js_name 元素，图集缺少这些元素
-	activityName := doc.Find("#activity-name")
-	jsName := doc.Find("#js_name")
-	isAlbum := activityName.Length() == 0 || jsName.Length() == 0
-	
 	// 设置内容可见并预渲染内容（旧版逻辑：设置 #js_content 的 style="visibility: visible"）
 	jsContent := doc.Find("#js_content")
 	
@@ -139,31 +138,16 @@ func ParseHTML(htmlContent []byte, baseURL string) (*ArticleInfo, []Resource, []
 		})
 	}
 
-	// 旧版逻辑：图集额外从 JavaScript 的 picture_page_info_list 变量中提取（ParseAlbum）
-	if isAlbum {
-		albumResources := parseAlbum(doc, baseURL)
-		resources = append(resources, albumResources...)
-	}
-
 	// 旧版逻辑：CSS文件处理
 	// 普通文章：使用 6 个 CSS 文件（index.lyptmz0d196f5b68.css、cover_next.lyptmz0d8abb784e.css 等）
-	// 图集：使用 2 个 CSS 文件（index.m0jn22vy4f03b36c.css、qqmail_tpl_vite_entry.m0jn22vyffac437b.css）
 	// 注意：旧版本使用硬编码的 CSS 文件名列表，按 <link> 标签顺序替换
-	var cssFiles []string
-	if isAlbum {
-		cssFiles = []string{
-			"index.m0jn22vy4f03b36c.css",
-			"qqmail_tpl_vite_entry.m0jn22vyffac437b.css",
-		}
-	} else {
-		cssFiles = []string{
-			"index.lyptmz0d196f5b68.css",
-			"cover_next.lyptmz0d8abb784e.css",
-			"interaction.lyptmz0d9570c58b.css",
-			"qqmail_tpl_vite_entry.lyptmz0da92f2c62.css",
-			"tencent_portfolio_light.lyptmz0d0cd74df8.css",
-			"weui.min.css",
-		}
+	cssFiles := []string{
+		"index.lyptmz0d196f5b68.css",
+		"cover_next.lyptmz0d8abb784e.css",
+		"interaction.lyptmz0d9570c58b.css",
+		"qqmail_tpl_vite_entry.lyptmz0da92f2c62.css",
+		"tencent_portfolio_light.lyptmz0d0cd74df8.css",
+		"weui.min.css",
 	}
 
 	// 修改 link 引入文件路径（按顺序替换）
@@ -182,7 +166,8 @@ func ParseHTML(htmlContent []byte, baseURL string) (*ArticleInfo, []Resource, []
 				// 旧版逻辑：按顺序替换CSS文件名
 				if linkIndex < len(cssFiles) {
 					// 重置 href 路径为本地CSS文件
-					s.SetAttr("href", "../../css/"+cssFiles[linkIndex])
+					// 使用以 /wx/css/ 开头的绝对路径，确保通过静态路由 /wx/*path 映射到 data/css
+					s.SetAttr("href", "/wx/css/"+cssFiles[linkIndex])
 					// 记录资源（用于下载），使用硬编码的文件名作为LocalPath
 					resources = append(resources, Resource{
 						Type:      "css",
@@ -297,11 +282,11 @@ func extractBackgroundImageURL(style string) string {
 }
 
 // ReplaceResourceURLs 替换HTML中的资源URL为本地路径
-func ReplaceResourceURLs(html string, replacements map[string]string) string {
-	doc, err := goquery.NewDocumentFromReader(bytes.NewReader([]byte(html)))
+func ReplaceResourceURLs(docHTML string, replacements map[string]string) string {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader([]byte(docHTML)))
 	if err != nil {
 		// 解析失败时回退到原文，避免破坏内容
-		return html
+		return docHTML
 	}
 
 	matchAndReplace := func(raw string) (string, bool) {
@@ -310,6 +295,12 @@ func ReplaceResourceURLs(html string, replacements map[string]string) string {
 		}
 		if v, ok := replacements[raw]; ok {
 			return v, true
+		}
+		// 兼容 HTML 实体（例如 &amp;），避免注入/序列化导致的键不一致
+		if unescaped := html.UnescapeString(raw); unescaped != raw {
+			if v, ok := replacements[unescaped]; ok {
+				return v, true
+			}
 		}
 		// 兼容协议相对URL（//res.wx.qq.com/...）
 		if strings.HasPrefix(raw, "//") {
@@ -340,11 +331,56 @@ func ReplaceResourceURLs(html string, replacements map[string]string) string {
 		}
 	})
 
+	// 图集类页面：图片 URL 常出现在 script 文本里（picture_page_info_list 等），需要同步替换成本地路径。
+	// 该行为与 WXdown 的“Type=2 节点替换脚本文本”一致，但这里用 replacements 映射做精确替换。
+	doc.Find("script").Each(func(i int, s *goquery.Selection) {
+		// 注意：如果用 SetText 写回，goquery 会把 `'` 转成 `&#39;`，从而破坏脚本语法（你贴的片段就是这个问题）。
+		// WXdown 旧版对 script 使用 SetHtml(replace) 写回，保持脚本原样。
+		text, err := s.Html()
+		if err != nil || text == "" {
+			return
+		}
+		updated := text
+		for raw, newPath := range replacements {
+			// 只替换看起来像资源 URL/片段的键，避免无意义的全量扫描
+			if raw == "" || (!strings.Contains(raw, "http://") && !strings.Contains(raw, "https://") && !strings.Contains(raw, "mmbiz.qpic.cn") && !strings.Contains(raw, "wx_fmt")) {
+				continue
+			}
+			if strings.Contains(updated, raw) {
+				updated = strings.ReplaceAll(updated, raw, newPath)
+			}
+		}
+		if updated != text {
+			// 对 script 必须用 SetHtml，避免引号被实体转义导致脚本失效
+			s.SetHtml(updated)
+		}
+	})
+
 	result, err := doc.Html()
 	if err != nil {
-		return html
+		return docHTML
 	}
-	return result
+
+	// 关键修复：goquery/net/html 在序列化时会对 <script> 内容进行实体化（例如 ' -> &#39;），从而破坏 JS 语法。
+	// 这里在返回前只针对 <script> 内容做一次反实体化，避免影响正文 HTML。
+	return deEntityScriptContent(result)
+}
+
+func deEntityScriptContent(docHTML string) string {
+	// (?is) 让 . 匹配换行，且大小写不敏感
+	scriptRe := regexp.MustCompile(`(?is)<script\b[^>]*>[\s\S]*?</script\s*>`)
+	// 捕获：1=<script ...> 2=content 3=</script>
+	splitRe := regexp.MustCompile(`(?is)^(<script\b[^>]*>)([\s\S]*?)(</script\s*>)$`)
+
+	return scriptRe.ReplaceAllStringFunc(docHTML, func(m string) string {
+		sub := splitRe.FindStringSubmatch(m)
+		if len(sub) != 4 {
+			return m
+		}
+		openTag, content, closeTag := sub[1], sub[2], sub[3]
+		// 只反实体化脚本文本；不要触碰 open/close tag，避免破坏属性引号等
+		return openTag + html.UnescapeString(content) + closeTag
+	})
 }
 
 // EmbedLocalImagesAsBase64 将HTML中本地图片路径转换为base64 data URI
@@ -354,6 +390,10 @@ func EmbedLocalImagesAsBase64(html, htmlDir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("解析HTML失败: %w", err)
 	}
+
+	// 避免把大图嵌成 data URI：wkhtmltopdf 0.12.x 对超大 base64 图片兼容性较差，
+	// 可能导致 PDF 几乎空白但不显式报错。超过阈值的图片保留本地相对路径，让 wkhtmltopdf 通过 HTTP 拉取。
+	const maxEmbedBytes = 120 * 1024 // 120KB
 
 	resolveAndEncode := func(raw string) (string, bool) {
 		raw = strings.TrimSpace(raw)
@@ -367,6 +407,9 @@ func EmbedLocalImagesAsBase64(html, htmlDir string) (string, error) {
 		absPath := filepath.Clean(filepath.Join(htmlDir, raw))
 		data, readErr := os.ReadFile(absPath)
 		if readErr != nil || len(data) == 0 {
+			return "", false
+		}
+		if len(data) > maxEmbedBytes {
 			return "", false
 		}
 		mimeType := detectImageMimeType(absPath)
@@ -667,32 +710,86 @@ func extractAudioURLFromHTML(html string) string {
 	return ""
 }
 
-// parseAlbum 解析相册（旧版 ParseAlbum 功能）
-// 从 JavaScript 的 picture_page_info_list 变量中提取图片
-func parseAlbum(doc *goquery.Document, baseURL string) []Resource {
-	var resources []Resource
-	compile := regexp.MustCompile(`https?://[^'\s"]+`)
-	
+// parseAlbumScriptImages 解析图集图片资源（只取 picture_page_info_list 顶层图片项的 cdn_url）
+// 返回的 Resource 中：
+// - URL：用于实际下载（已做必要的反转义）
+// - ScriptTarget：脚本中原始出现的字符串（用于后续把脚本里的 URL 替换成本地路径）
+//
+// 说明：
+// - 图集脚本里除了每张图的 cdn_url，还会包含 watermark_info/share_cover 等嵌套 cdn_url；
+//   这里用简化的括号深度解析，只在“顶层图片对象（depth==1）”时采集 cdn_url，避免误抓过多图片。
+func parseAlbumScriptImages(doc *goquery.Document, baseURL string) []Resource {
+	var out []Resource
+	seen := make(map[string]struct{})
+
+	// 匹配 cdn_url: JsDecode('...') 或 cdn_url: '...'
+	// 捕获的 raw 为“脚本中出现的原始片段”（含转义），用于 ScriptTarget
+	cdnURLRe := regexp.MustCompile(`cdn_url\s*:\s*(?:JsDecode\('([^']+)'\)|'([^']+)')`)
+
+	add := func(raw string) {
+		if raw == "" {
+			return
+		}
+		decoded := raw
+		decoded = strings.ReplaceAll(decoded, "\\x26amp;", "&")
+		decoded = strings.ReplaceAll(decoded, "\\u0026", "&")
+		decoded = strings.ReplaceAll(decoded, "\\x26", "&")
+
+		u := resolveURL(baseURL, decoded)
+		if u == "" || !strings.Contains(u, "wx_fmt") {
+			return
+		}
+		if _, ok := seen[u]; ok {
+			return
+		}
+		seen[u] = struct{}{}
+		out = append(out, Resource{
+			Type:         "image",
+			URL:          u,
+			ScriptTarget: raw,
+		})
+	}
+
 	doc.Find("script").Each(func(i int, child *goquery.Selection) {
 		text := child.Text()
-		// 查找包含picture_page_info_list的script标签
-		if strings.Contains(text, "picture_page_info_list") {
-			findString := compile.FindAllString(text, -1)
-			for _, s := range findString {
-				if strings.Contains(s, "wx_fmt") {
-					// 清理URL中的转义字符（旧版逻辑）
-					all := strings.ReplaceAll(s, "\\x26amp;", "&")
-					all = strings.ReplaceAll(all, "\\u0026", "&")
-					absoluteURL := resolveURL(baseURL, all)
-					resources = append(resources, Resource{
-						Type: "image",
-						URL:  absoluteURL,
-					})
+		if !strings.Contains(text, "picture_page_info_list") {
+			return
+		}
+
+		inList := false
+		depth := 0
+
+		lines := strings.Split(text, "\n")
+		for _, line := range lines {
+			if !inList {
+				if strings.Contains(line, "picture_page_info_list") && strings.Contains(line, "[") {
+					inList = true
+				} else {
+					continue
 				}
+			}
+
+			// depth==1：顶层图片对象内部
+			if depth == 1 && strings.Contains(line, "cdn_url") {
+				m := cdnURLRe.FindStringSubmatch(line)
+				if len(m) >= 3 {
+					raw := m[1]
+					if raw == "" {
+						raw = m[2]
+					}
+					add(raw)
+				}
+			}
+
+			depth += strings.Count(line, "{")
+			depth -= strings.Count(line, "}")
+
+			if inList && depth <= 0 && strings.Contains(line, "]") {
+				break
 			}
 		}
 	})
-	
-	return resources
+
+	return out
 }
 

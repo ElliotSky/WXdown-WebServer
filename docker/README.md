@@ -74,9 +74,9 @@ docker run -d \
 
 以下目录建议挂载为卷以持久化数据：
 
-- `/app/data` - 用户数据和下载的文章
-- `/app/logs` - 日志文件
-- `/app/config/config.yaml` - 配置文件（只读）
+- `/home/wxdown/data` - 用户数据和下载的文章
+- `/home/wxdown/logs` - 日志文件
+- `/home/wxdown/config/config.yaml` - 配置文件（只读）
 
 ## 健康检查
 
@@ -118,8 +118,8 @@ docker exec wxdown-webserver-v3 cat /app/config/config.yaml
    ```
 
 2. **配置资源限制**：
-   - 已在 docker-compose.yml 中配置了默认的资源限制
-   - 可根据实际需求调整
+   - 已在 `docker-compose.yml` 中配置了默认的 CPU / 内存限制
+   - 可根据实际需求在 `deploy.resources` 下进行调整
 
 3. **使用外部数据库**：
    - 修改配置文件使用 PostgreSQL
@@ -132,7 +132,7 @@ docker exec wxdown-webserver-v3 cat /app/config/config.yaml
 5. **备份数据**：
    ```bash
    # 备份数据目录
-   docker exec wxdown-webserver-v3 tar -czf /tmp/backup.tar.gz /app/data
+   docker exec wxdown-webserver-v3 tar -czf /tmp/backup.tar.gz /home/wxdown/data
    docker cp wxdown-webserver-v3:/tmp/backup.tar.gz ./backup.tar.gz
    ```
 

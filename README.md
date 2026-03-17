@@ -136,28 +136,45 @@ npm run dev
 
 ```
 WXdown-Webserver/
-├── cmd/server/          # 应用入口
-├── internal/            # 内部代码
-│   ├── api/            # API层（handlers, middleware, routes）
-│   ├── service/         # 业务逻辑层
-│   ├── repository/     # 数据访问层
-│   ├── model/          # 数据模型
-│   └── websocket/      # WebSocket处理
-├── pkg/                 # 可复用公共包
-│   ├── auth/           # 认证相关
-│   ├── downloader/     # 下载器
-│   ├── parser/         # HTML解析器
-│   └── converter/      # 格式转换器
-├── web/                 # 前端代码
-│   ├── src/
-│   │   ├── api/        # API客户端
-│   │   ├── components/ # React组件
-│   │   ├── pages/      # 页面
-│   │   ├── hooks/      # 自定义Hooks
-│   │   └── store/      # 状态管理
-├── config/              # 配置文件
-├── docs/                # 文档目录
-└── docker/              # Docker配置
+├── cmd/                        # 应用入口
+│   └── server/                # 主服务入口（main.go）
+│
+├── internal/                   # 内部业务代码（私有）
+│   ├── api/                   # API层（handlers / middleware / routes）
+│   │   ├── handlers/          # HTTP 请求处理器（auth, user, article, task, download, convert 等）
+│   │   ├── middleware/        # 中间件（JWT、权限、日志、CORS、恢复等）
+│   │   └── routes/            # 路由注册（REST API + WebSocket）
+│   ├── service/               # 业务逻辑层（download / user / article / task 等）
+│   ├── repository/            # 数据访问层（User / Article / Task 持久化）
+│   ├── model/                 # 数据模型（GORM 模型与校验）
+│   └── websocket/             # WebSocket Hub 与客户端管理
+│
+├── pkg/                        # 可复用公共包（与业务解耦）
+│   ├── auth/                  # JWT & 密码加密
+│   ├── downloader/            # 通用下载器
+│   ├── parser/                # HTML 解析器
+│   ├── converter/             # PDF / Word 转换
+│   ├── utils/                 # 工具函数（文件、URL、时间、字符串等）
+│   └── logger/                # 日志封装
+│
+├── web/                        # 前端应用（React + TS + Vite）
+│   ├── public/                # 静态资源
+│   └── src/
+│       ├── api/               # API 客户端（auth / user / article / task 等）
+│       ├── components/        # 通用组件 & 布局
+│       ├── pages/             # 页面（登录、仪表盘、任务、用户管理等）
+│       ├── hooks/             # 自定义 Hooks（如 WebSocket）
+│       ├── store/             # 状态管理（Zustand）
+│       ├── types/             # TS 类型定义
+│       └── utils/             # 前端工具方法
+│
+├── config/                     # 配置文件（config.yaml 等）
+├── migrations/                 # 数据库迁移脚本
+├── scripts/                    # 构建 / 部署 / 迁移脚本
+├── docker/                     # Docker 与 docker-compose 配置
+├── docs/                       # 文档目录（架构 / 开发 / 部署 / API 等）
+├── tests/                      # 单元测试与集成测试
+└── data/                       # 用户离线数据存储根目录（按用户隔离）
 ```
 
 📖 详细结构说明请参考 [项目结构文档](docs/PROJECT_STRUCTURE.md)

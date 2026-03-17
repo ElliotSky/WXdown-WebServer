@@ -2,10 +2,10 @@ package websocket
 
 import (
 	"encoding/json"
-	"log"
 	"sync"
 
 	gorilla "github.com/gorilla/websocket"
+	"wxdown-webserver-v3/pkg/logger"
 )
 
 // Hub WebSocket Hub
@@ -58,7 +58,7 @@ func (h *Hub) Run() {
 			// 检查用户连接数限制
 			connCount := h.userConnections[client.userID]
 			if connCount >= h.maxConnectionsPerUser {
-				log.Printf("用户 %d 连接数已达上限 (%d)，关闭旧连接", client.userID, h.maxConnectionsPerUser)
+				logger.L().Warn("ws_conn_limit", "user_id", client.userID, "limit", h.maxConnectionsPerUser)
 				// 关闭该用户最早的连接
 				for c := range h.clients {
 					if c.userID == client.userID {
@@ -73,7 +73,7 @@ func (h *Hub) Run() {
 			h.clients[client] = true
 			h.userConnections[client.userID]++
 			h.mu.Unlock()
-			log.Printf("客户端连接: 总数=%d, 用户%d连接数=%d", len(h.clients), client.userID, h.userConnections[client.userID])
+			logger.L().Info("ws_client_connected", "clients", len(h.clients), "user_id", client.userID, "user_conns", h.userConnections[client.userID])
 
 		case client := <-h.unregister:
 			h.mu.Lock()
@@ -86,7 +86,7 @@ func (h *Hub) Run() {
 				}
 			}
 			h.mu.Unlock()
-			log.Printf("客户端断开: 总数=%d", len(h.clients))
+			logger.L().Info("ws_client_disconnected", "clients", len(h.clients))
 
 		case message := <-h.broadcast:
 			h.mu.RLock()
@@ -111,7 +111,7 @@ func (h *Hub) BroadcastMessage(messageType string, data interface{}) {
 	}
 	bytes, err := json.Marshal(msg)
 	if err != nil {
-		log.Printf("序列化消息失败: %v", err)
+		logger.L().Warn("ws_message_marshal_failed", "err", err)
 		return
 	}
 	h.broadcast <- bytes
@@ -125,7 +125,7 @@ func (h *Hub) SendToUser(userID uint, messageType string, data interface{}) {
 	}
 	bytes, err := json.Marshal(msg)
 	if err != nil {
-		log.Printf("序列化消息失败: %v", err)
+		logger.L().Warn("ws_message_marshal_failed", "err", err)
 		return
 	}
 
@@ -178,7 +178,7 @@ func (c *Client) ReadPump() {
 		_, _, err := c.conn.ReadMessage()
 		if err != nil {
 			if gorilla.IsUnexpectedCloseError(err, gorilla.CloseGoingAway, gorilla.CloseAbnormalClosure) {
-				log.Printf("WebSocket错误: %v", err)
+				logger.L().Warn("ws_unexpected_close", "err", err, "user_id", c.userID)
 			}
 			break
 		}

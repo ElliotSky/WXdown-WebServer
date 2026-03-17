@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"wxdown-webserver-v3/pkg/logger"
 )
 
 // ToPDF HTML转PDF
@@ -25,7 +27,7 @@ func ToPDF(outputPath, htmlURL, wkhtmltopdfPath string, options []string) error 
 		cmd = filepath.Join(wkhtmltopdfPath, "wkhtmltopdf")
 		// 检查文件是否存在
 		if _, err := os.Stat(cmd); os.IsNotExist(err) {
-			fmt.Printf("警告: wkhtmltopdf 不存在于配置路径 '%s'，尝试使用系统 PATH\n", cmd)
+			logger.L().Warn("wkhtmltopdf_not_found_in_config_path", "path", cmd)
 			cmd = "wkhtmltopdf"
 		}
 	} else {
@@ -78,7 +80,7 @@ func ToPDF(outputPath, htmlURL, wkhtmltopdfPath string, options []string) error 
 	if err != nil {
 		if _, statErr := os.Stat(outputPath); statErr == nil {
 			// PDF文件存在，说明转换成功（即使有资源加载错误）
-			fmt.Printf("PDF转换完成（尽管有警告）：%s\n", outputPath)
+			logger.L().Warn("pdf_convert_completed_with_warnings", "output_path", outputPath)
 			return nil
 		}
 		// PDF文件不存在，说明转换失败
@@ -94,7 +96,7 @@ func ToPDF(outputPath, htmlURL, wkhtmltopdfPath string, options []string) error 
 		return fmt.Errorf("PDF转换失败：文件未生成 - %w", err)
 	}
 
-	fmt.Printf("PDF转换成功：%s\n", outputPath)
+	logger.L().Info("pdf_convert_success", "output_path", outputPath)
 	return nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"wxdown-webserver-v3/internal/websocket"
 	"wxdown-webserver-v3/pkg/auth"
+	"wxdown-webserver-v3/internal/api/response"
 
 	"github.com/gin-gonic/gin"
 	gorilla "github.com/gorilla/websocket"
@@ -39,20 +40,14 @@ func SetupWebSocketRoutes(r *gin.Engine, hub *websocket.Hub, jwtMgr *auth.JWTMan
 		// 验证token
 		claims, err := jwtMgr.ValidateToken(token)
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"code":    401,
-				"message": "无效的token: " + err.Error(),
-			})
+			response.Error(c, http.StatusUnauthorized, "无效的token", "ws_invalid_token", err)
 			return
 		}
 
 		// 升级连接
 		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"code":    400,
-				"message": "WebSocket升级失败: " + err.Error(),
-			})
+			response.Error(c, http.StatusBadRequest, "WebSocket升级失败", "ws_upgrade_failed", err)
 			return
 		}
 

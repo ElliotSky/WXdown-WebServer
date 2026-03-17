@@ -16,6 +16,7 @@ import (
 	"wxdown-webserver-v3/internal/service/user"
 	"wxdown-webserver-v3/internal/websocket"
 	"wxdown-webserver-v3/pkg/auth"
+	"wxdown-webserver-v3/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -200,6 +201,16 @@ func SetupAPIRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config, hub *websock
 	if cfg.WebSocket.Enable && hub != nil {
 		SetupWebSocketRoutes(r, hub, jwtMgr)
 	}
+
+	// 路由启动信息（一次性，用于部署排障；不影响任何交互逻辑）
+	logger.L().Info("routes_ready",
+		"api_prefix", "/api/v1",
+		"admin_group", "/api/v1/users",
+		"static_mount", "/wx/*path",
+		"static_root", cfg.Storage.RootPath,
+		"ws_enabled", cfg.WebSocket.Enable && hub != nil,
+		"ws_path", "/ws",
+	)
 
 	return hub, taskQueue
 }

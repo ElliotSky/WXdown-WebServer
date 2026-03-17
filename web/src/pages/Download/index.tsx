@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Card, Input, Button, Form, message as antdMessage, Space, Typography, AutoComplete, Row, Col, Divider } from 'antd'
+import { Card, Input, Button, Form, message as antdMessage, Space, Typography, AutoComplete, Collapse } from 'antd'
 import { DownloadOutlined, PlusOutlined, MinusCircleOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import { articleApi } from '../../api/article'
 import { useWebSocketContext } from '../../contexts/WebSocketContext'
@@ -82,10 +82,15 @@ export default function Download() {
     <div className="page-shell page-shell--scroll download-page">
       <h1 className="page-title">下载文章</h1>
 
-      <Row gutter={24} style={{ maxWidth: 1400, margin: '0 auto' }}>
-        {/* 左侧：表单区域 */}
-        <Col xs={24} lg={16}>
-          <Card className="page-card--flush" style={{ height: '100%' }}>
+      <div
+        style={{
+          width: 'clamp(760px, 72vw, 1280px)',
+          maxWidth: '100%',
+          margin: '0 auto',
+        }}
+      >
+        <Card className="page-card--flush">
+          <div style={{ maxWidth: 920, margin: '0 auto' }}>
             <Form form={form} onFinish={onDownload} layout="vertical" size="large">
               <Form.Item 
                 label={<span style={{ fontSize: '15px', fontWeight: 500 }}>文章URL</span>} 
@@ -94,17 +99,23 @@ export default function Download() {
                 <Form.List name="urls" initialValue={['']}>
                   {(fields, { add, remove }) => (
                     <>
-                      {fields.map((field, index) => {
+                      {fields.map((field) => {
                         const { key, ...restField } = field
                         return (
                           <Space key={key} className="download-page__url-row" align="baseline" style={{ width: '100%', marginBottom: 12 }}>
                             <Form.Item
                               {...restField}
                               rules={[{ required: true, message: '请输入URL' }]}
-                              style={{ flex: 1, marginBottom: 0 }}
+                              style={{ flex: 1, marginBottom: 0}}
                             >
                               <Input
                                 placeholder="请输入微信公众号文章URL，例如：https://mp.weixin.qq.com/s/xxx"
+                                style={{
+                                  height: 44,
+                                  fontSize: 14,
+                                  width: '100%',
+                                  minWidth: 'clamp(360px, 56vw, 560px)',
+                                }}
                               />
                             </Form.Item>
                             {fields.length > 1 && (
@@ -123,8 +134,13 @@ export default function Download() {
                         <Button
                           type="dashed"
                           onClick={() => add()}
-                          block
                           icon={<PlusOutlined />}
+                          style={{
+                            height: 40,
+                            fontSize: 14,
+                            width: '100%',
+                            maxWidth: 260,
+                          }}
                         >
                           添加URL
                         </Button>
@@ -144,6 +160,8 @@ export default function Download() {
                   options={folderOptions}
                   placeholder="输入文件夹名或选择已有文件夹"
                   allowClear
+                  size="small"
+                  style={{ height: 44, width: '100%', maxWidth: 260}}
                   filterOption={(inputValue, option) =>
                     option?.value?.toLowerCase().includes(inputValue.toLowerCase()) ?? false
                   }
@@ -156,81 +174,56 @@ export default function Download() {
                   htmlType="submit"
                   icon={<DownloadOutlined />}
                   loading={downloadMutation.isPending}
-                  block
                   size="large"
-                  style={{ height: '48px', fontSize: '16px', fontWeight: 500 }}
+                  style={{
+                    height: 38,
+                    fontSize: 15,
+                    fontWeight: 500,
+                    width: '100%',
+                    maxWidth: 240,
+                    marginRight: 'auto',
+                    display: 'block',
+                  }}
                 >
                   开始下载
                 </Button>
               </Form.Item>
             </Form>
-          </Card>
-        </Col>
 
-        {/* 右侧：使用说明 */}
-        <Col xs={24} lg={8}>
-          <Card 
-            className="page-card--flush" 
-            style={{ height: '100%' }}
-            title={
-              <Space>
-                <InfoCircleOutlined style={{ color: '#1890ff' }} />
-                <span style={{ fontSize: '15px', fontWeight: 500 }}>使用说明</span>
-              </Space>
-            }
-          >
-            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-              <div>
-                <Text strong style={{ fontSize: '14px', color: '#262626' }}>单个或批量下载</Text>
-                <br />
-                <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
-                  输入一个或多个文章URL，系统会自动识别并处理
-                </Text>
-              </div>
-              
-              <Divider style={{ margin: '12px 0' }} />
-              
-              <div>
-                <Text strong style={{ fontSize: '14px', color: '#262626' }}>文件夹管理</Text>
-                <br />
-                <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
-                  可以手动输入新文件夹名，或从下拉列表选择已有文件夹
-                </Text>
-              </div>
-              
-              <Divider style={{ margin: '12px 0' }} />
-              
-              <div>
-                <Text strong style={{ fontSize: '14px', color: '#262626' }}>自动命名</Text>
-                <br />
-                <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
-                  留空文件夹时，将使用文章标题作为文件夹名
-                </Text>
-              </div>
-              
-              <Divider style={{ margin: '12px 0' }} />
-              
-              <div>
-                <Text strong style={{ fontSize: '14px', color: '#262626' }}>下载进度</Text>
-                <br />
-                <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
-                  可在"任务列表"页面查看实时下载进度
-                </Text>
-              </div>
-              
-              <Divider style={{ margin: '12px 0' }} />
-              
-              <div>
-                <Text strong style={{ fontSize: '14px', color: '#262626' }}>智能检测</Text>
-                <br />
-                <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
-                  系统会自动检测并跳过已下载的URL，避免重复下载
-                </Text>
-              </div>
-            </Space>
-          </Card>
-        </Col>
-      </Row>
+            <div style={{ marginTop: 16 }}>
+              <Collapse bordered={false} defaultActiveKey={[]} style={{ background: 'transparent' }}>
+                <Collapse.Panel
+                  key="usage"
+                  header={
+                    <Space>
+                      <InfoCircleOutlined style={{ color: '#1890ff' }} />
+                      <span style={{ fontSize: '14px', fontWeight: 500 }}>使用说明</span>
+                    </Space>
+                  }
+                >
+                  <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                    <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
+                      1. 支持单个或批量粘贴微信公众号文章 URL，系统会自动识别并创建下载任务。
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
+                      2. 可输入新的文件夹名，或从下拉列表选择已有文件夹，用于归档文章。
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
+                      3. 若文件夹留空，系统会以文章标题自动创建对应目录。
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
+                      4. 下载进度与状态可在「任务列表」中实时查看。
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: '13px', lineHeight: '22px' }}>
+                      5. 已下载的 URL 会被智能跳过，避免重复处理。
+                    </Text>
+                  </Space>
+                </Collapse.Panel>
+              </Collapse>
+            </div>
+          </div>
+        </Card>
+      </div>
     </div>
   )
 }

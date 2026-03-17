@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"log"
 	"math/rand"
 	"net/url"
 	"regexp"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	"wxdown-webserver-v3/pkg/downloader"
+	"wxdown-webserver-v3/pkg/logger"
 )
 
 const (
@@ -90,7 +90,7 @@ func (s *CollectionService) parseAlbum(urlStr string) (CollectionResult, error) 
 	lastURL := urls[len(urls)-1]
 	lastParsedURL, err := url.Parse(lastURL)
 	if err != nil {
-		log.Printf("解析最后一篇文章URL失败: %v", err)
+		logger.L().Warn("collection_last_article_url_parse_failed", "err", err)
 		return CollectionResult{Name: title, URLs: urls}, nil
 	}
 	lastParams := lastParsedURL.Query()
@@ -98,7 +98,7 @@ func (s *CollectionService) parseAlbum(urlStr string) (CollectionResult, error) 
 	mid := lastParams.Get("mid")
 	idx := lastParams.Get("idx")
 
-	log.Printf("开始分页加载，biz=%s, albumId=%s, mid=%s, idx=%s", biz, albumId, mid, idx)
+	logger.L().Debug("collection_pagination_begin", "biz", biz, "album_id", albumId, "mid", mid, "idx", idx)
 
 	// 3. 分页加载
 	continueFlag := "1"
@@ -145,23 +145,23 @@ func (s *CollectionService) parseAlbum(urlStr string) (CollectionResult, error) 
 		}
 	}
 
-	log.Printf("合集地址采集完成，共 %d 篇文章", len(urls))
+	logger.L().Info("collection_parsed", "title", title, "count", len(urls))
 	return CollectionResult{Name: title, URLs: filterURLs(urls)}, nil
 }
 
 // parseAlbumPage 解析合集页面DOM
 func (s *CollectionService) parseAlbumPage(httpUrl string) ([]string, string) {
-	log.Printf("解析合集页面: %s", httpUrl)
+	logger.L().Debug("collection_page_parse_begin", "url", httpUrl)
 
 	response, err := s.httpClient.Request("GET", httpUrl, nil, nil)
 	if err != nil {
-		log.Printf("请求失败: %v", err)
+		logger.L().Warn("collection_page_request_failed", "err", err)
 		return nil, ""
 	}
 
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(response))
 	if err != nil {
-		log.Printf("解析HTML失败: %v", err)
+		logger.L().Warn("collection_page_html_parse_failed", "err", err)
 		return nil, ""
 	}
 
@@ -179,7 +179,7 @@ func (s *CollectionService) parseAlbumPage(httpUrl string) ([]string, string) {
 	title := fmt.Sprintf("%s_%s", authorName, text)
 	var urls []string
 
-	log.Println("解析 DOM 文章地址")
+	logger.L().Debug("collection_dom_article_urls_parse")
 	doc.Find(".js_album_list li").Each(func(i int, selection *goquery.Selection) {
 		attr, exists := selection.Attr("data-link")
 		if exists {
@@ -195,7 +195,7 @@ func (s *CollectionService) parseAlbumPage(httpUrl string) ([]string, string) {
 
 	// 正则匹配，解析视频合集
 	if flagVideo {
-		log.Println("解析视频合集地址")
+		logger.L().Debug("collection_video_urls_parse")
 		compile := regexp.MustCompile(`https?://[^'\s"]+`)
 		doc.Find("script").Each(func(i int, child *goquery.Selection) {
 			script := child.Text()
@@ -205,7 +205,7 @@ func (s *CollectionService) parseAlbumPage(httpUrl string) ([]string, string) {
 					if strings.Contains(s, "__biz") {
 						attr := strings.ReplaceAll(s, "&amp;amp;", "&")
 						urls = append(urls, attr)
-						log.Printf("找到视频文章: %s", attr)
+						logger.L().Debug("collection_video_article_found", "url", attr)
 					}
 				}
 			}
@@ -230,18 +230,18 @@ func (s *CollectionService) listPageAlbum(biz, albumId, mid, idx string) map[str
 	params["f"] = "json"
 
 	httpUrl := buildURL(CollectAlbumUrl, params)
-	log.Printf("分页请求: %s", httpUrl)
+	logger.L().Debug("collection_page_request", "url", httpUrl)
 
 	response, err := s.httpClient.Request("GET", httpUrl, nil, nil)
 	if err != nil {
-		log.Printf("分页请求失败: %v", err)
+		logger.L().Warn("collection_page_request_failed", "err", err)
 		return nil
 	}
 
 	result := make(map[string]interface{})
 	err = json.Unmarshal(response, &result)
 	if err != nil {
-		log.Printf("解析JSON失败: %v", err)
+		logger.L().Warn("collection_json_unmarshal_failed", "err", err)
 		return nil
 	}
 
@@ -292,7 +292,7 @@ func (s *CollectionService) parseHome(urlStr string) ([]CollectionResult, error)
 	hasMore := 1 // 0结束 1继续
 
 	for i, name := range category {
-		log.Printf("处理分类 %d: %s", i, name)
+		logger.L().Debug("collection_category_begin", "index", i, "name", name)
 
 		// 公众号-集合-分类
 		jsName := fmt.Sprintf("%s_%s", title, name)
@@ -304,7 +304,7 @@ func (s *CollectionService) parseHome(urlStr string) ([]CollectionResult, error)
 			collect.URLs = append(collect.URLs, categoryList...)
 		}
 
-		log.Printf("开始下标: %d", begin)
+		logger.L().Debug("collection_category_begin_offset", "begin", begin)
 
 		for {
 			// 分页加载
@@ -315,7 +315,7 @@ func (s *CollectionService) parseHome(urlStr string) ([]CollectionResult, error)
 				for _, article := range articleList {
 					articleMap, ok := article.(map[string]interface{})
 					if !ok {
-						log.Printf("文章数据格式错误")
+						logger.L().Warn("collection_article_format_invalid")
 						continue
 					}
 					collect.URLs = append(collect.URLs, articleMap["link"].(string))
@@ -325,7 +325,7 @@ func (s *CollectionService) parseHome(urlStr string) ([]CollectionResult, error)
 			}
 			if hasMore == 0 {
 				begin = 0 // 重置开始下标
-				log.Printf("分类 %s 采集完成", name)
+				logger.L().Info("collection_category_done", "name", name, "count", len(collect.URLs))
 				break
 			}
 		}
@@ -343,13 +343,13 @@ func (s *CollectionService) parseHome(urlStr string) ([]CollectionResult, error)
 func (s *CollectionService) parseHomePage(httpUrl string) (map[string]interface{}, string) {
 	response, err := s.httpClient.Request("GET", httpUrl, nil, nil)
 	if err != nil {
-		log.Printf("请求失败: %v", err)
+		logger.L().Warn("collection_home_request_failed", "err", err)
 		return nil, ""
 	}
 
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(response))
 	if err != nil {
-		log.Printf("解析HTML失败: %v", err)
+		logger.L().Warn("collection_home_html_parse_failed", "err", err)
 		return nil, ""
 	}
 
@@ -385,7 +385,7 @@ func (s *CollectionService) parseHomePage(httpUrl string) (map[string]interface{
 	dataMap := make(map[string]interface{})
 	err = json.Unmarshal([]byte(list), &dataMap)
 	if err != nil {
-		log.Printf("解析响应结果错误: %v, list: %s", err, list)
+		logger.L().Warn("collection_home_list_parse_failed", "err", err)
 	}
 
 	title := fmt.Sprintf("%s_%s", authorName, collectionName)
@@ -416,14 +416,14 @@ func (s *CollectionService) listPageHome(biz, cid, sn, sessionUs, hid string, be
 
 	response, err := s.httpClient.Request("POST", httpUrl, nil, nil)
 	if err != nil {
-		log.Printf("分页请求失败: %v", err)
+		logger.L().Warn("collection_home_page_request_failed", "err", err)
 		return nil
 	}
 
 	result := make(map[string]interface{})
 	err = json.Unmarshal(response, &result)
 	if err != nil {
-		log.Printf("解析JSON失败: %v", err)
+		logger.L().Warn("collection_home_json_unmarshal_failed", "err", err)
 		return nil
 	}
 

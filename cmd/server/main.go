@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +17,7 @@ import (
 	"wxdown-webserver-v3/internal/service/user"
 	"wxdown-webserver-v3/internal/websocket"
 	"wxdown-webserver-v3/pkg/auth"
+	"wxdown-webserver-v3/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -27,28 +27,41 @@ func main() {
 	// 加载配置
 	cfg, err := config.LoadConfig("")
 	if err != nil {
-		log.Fatalf("加载配置失败: %v", err)
+		// logger 尚未初始化：直接输出到控制台（stderr）
+		_, _ = fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
+		os.Exit(1)
 	}
 
 	// 设置Gin模式
 	gin.SetMode(cfg.Server.Mode)
 
+	// 初始化日志（尽量早）
+	closeLog, err := logger.Init(cfg.Log, cfg.Server.Mode)
+	if err != nil {
+		// logger 尚未初始化成功：直接输出到控制台（stderr）
+		_, _ = fmt.Fprintf(os.Stderr, "初始化日志失败: %v\n", err)
+		os.Exit(1)
+	}
+	defer closeLog()
+
 	// 初始化数据库
 	db, err := repository.InitDB(cfg)
 	if err != nil {
-		log.Fatalf("初始化数据库失败: %v", err)
+		logger.L().Error("init_db_failed", "err", err)
+		os.Exit(1)
 	}
 	defer repository.CloseDB()
 
 	// 初始化默认管理员（如果不存在）
 	if err := initDefaultAdmin(db, cfg); err != nil {
-		log.Printf("初始化默认管理员失败: %v", err)
+		logger.WithOp(context.Background(), "init_default_admin_failed").Warn("初始化默认管理员失败", "err", err)
 	}
 
 	// 创建Gin引擎
 	r := gin.New()
 
 	// 中间件
+	r.Use(logger.RequestIDMiddleware())
 	r.Use(middleware.RecoveryMiddleware())
 	r.Use(middleware.LoggingMiddleware())
 	r.Use(middleware.CORSMiddleware(cfg))
@@ -76,10 +89,10 @@ func main() {
 
 	// 启动服务器（在goroutine中）
 	go func() {
-		log.Printf("服务器启动在 %s", addr)
-		log.Printf("运行模式: %s", cfg.Server.Mode)
+		logger.L().Info("server_start", "addr", addr, "mode", cfg.Server.Mode)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("服务器启动失败: %v", err)
+			logger.L().Error("server_listen_failed", "err", err)
+			os.Exit(1)
 		}
 	}()
 
@@ -88,13 +101,13 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
-	log.Println("正在关闭服务器...")
+	logger.L().Info("server_shutdown_begin")
 
 	// 优雅关闭任务队列
 	if taskQueue != nil {
-		log.Println("正在停止任务队列...")
+		logger.L().Info("task_queue_stop_begin")
 		taskQueue.Stop()
-		log.Println("任务队列已停止")
+		logger.L().Info("task_queue_stopped")
 	}
 
 	// 优雅关闭HTTP服务器
@@ -102,10 +115,11 @@ func main() {
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Fatalf("服务器强制关闭: %v", err)
+		logger.L().Error("server_shutdown_forced", "err", err)
+		os.Exit(1)
 	}
 
-	log.Println("服务器已关闭")
+	logger.L().Info("server_shutdown_done")
 }
 
 // setupRoutes 设置路由
