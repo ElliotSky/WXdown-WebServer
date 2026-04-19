@@ -1,6 +1,6 @@
 # Docker 部署指南
 
-本文档介绍如何使用 Docker 和 Docker Compose 部署 WXdown-Webserver v3.0。
+本文档介绍如何使用 Docker 和 Docker Compose 部署 WXdown-Webserver v3.9。
 
 ## 前置要求
 
@@ -47,7 +47,7 @@ docker-compose down
 
 ```bash
 # 在项目根目录执行
-docker build -f docker/Dockerfile -t wxdown-webserver:v3.0 .
+docker build -f docker/Dockerfile -t wxdown-webserver:v3.9 .
 ```
 
 ### 运行容器
@@ -60,7 +60,7 @@ docker run -d \
   -v $(pwd)/config/config.yaml:/app/config/config.yaml:ro \
   -v $(pwd)/logs:/app/logs \
   -e GIN_MODE=release \
-  wxdown-webserver:v3.0
+  wxdown-webserver:v3.9
 ```
 
 ## 环境变量
@@ -78,9 +78,17 @@ docker run -d \
 - `/home/wxdown/logs` - 日志文件
 - `/home/wxdown/config/config.yaml` - 配置文件（只读）
 
+## HTML 转 PDF（wkhtmltopdf）
+
+运行阶段基于 **Debian bookworm-slim**，构建镜像时已通过 **`apt install wkhtmltopdf`** 自动安装，并附带常用字体包（`fonts-dejavu-core`、`fonts-freefont-ttf`、`fonts-droid-fallback`）。容器内可执行文件一般在 `/usr/bin/wkhtmltopdf`。
+
+应用配置里 **`converter.pdf.path` 留空** 即可使用系统 PATH 中的 `wkhtmltopdf`（与本地非容器部署一致）。
+
+> 说明：曾使用 Alpine 作为运行镜像时，官方仓库已移除 `wkhtmltopdf` 包；当前 Dockerfile 改为 Debian，以便一条 `apt` 命令稳定安装，且与 **CGO + SQLite** 的 glibc 链接方式一致。
+
 ## 健康检查
 
-容器包含健康检查，默认检查 `/api/health` 端点：
+容器包含健康检查，默认请求 **`GET /health`**（不是 `/api/health`）：
 
 ```bash
 # 手动检查健康状态
@@ -105,7 +113,7 @@ docker exec -it wxdown-webserver-v3 sh
 ### 检查配置文件
 
 ```bash
-docker exec wxdown-webserver-v3 cat /app/config/config.yaml
+docker exec wxdown-webserver-v3 cat /home/wxdown/config/config.yaml
 ```
 
 ## 生产环境建议
@@ -140,7 +148,7 @@ docker exec wxdown-webserver-v3 cat /app/config/config.yaml
 
 ```bash
 # 拉取最新镜像
-docker pull your-registry/wxdown-webserver:v3.0
+docker pull your-registry/wxdown-webserver:v3.9
 
 # 停止并删除旧容器
 docker-compose down
@@ -160,7 +168,7 @@ Dockerfile 支持以下架构：
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 \
   -f docker/Dockerfile \
-  -t wxdown-webserver:v3.0 \
+  -t wxdown-webserver:v3.9 \
   --push .
 ```
 

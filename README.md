@@ -1,4 +1,4 @@
-# WXdown-Webserver v3.0
+# WXdown-Webserver v3.9
 
 <div align="center">
 
@@ -17,7 +17,7 @@
 
 ## 📖 项目简介
 
-WXdown-Webserver v3.0 是基于 [WXdown](https://github.com/systemmin/wxdown) 进行完全重构开发的现代化微信公众号文章离线保存系统。本项目仅复用了原项目的文章解析与下载逻辑，其余部分均为全新开发。采用 Go + React 技术栈，提供多用户支持、实时下载进度、格式转换等完整功能。
+WXdown-Webserver v3.9 是基于 [WXdown](https://github.com/systemmin/wxdown) 进行完全重构开发的现代化微信公众号文章离线保存系统。本项目仅复用了原项目的文章解析与下载逻辑，其余部分均为全新开发。采用 Go + React 技术栈，提供多用户支持、实时下载进度、格式转换等完整功能。
 
 ### ✨ 核心特性
 

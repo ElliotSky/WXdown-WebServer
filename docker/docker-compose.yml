@@ -5,13 +5,13 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    image: wxdown-webserver:v3.0
+    image: wxdown-webserver:v3.9
     container_name: wxdown-webserver-v3
     ports:
-      - "8080:8080"
+      - "8079:8080"
     volumes:
       # 数据目录
-      - ../data:/home/wxdown/data
+      - /mnt/data/WXhub:/home/wxdown/data
       # 配置文件
       - ../config/config.yaml:/home/wxdown/config/config.yaml:ro
       # 日志目录
@@ -22,8 +22,9 @@ services:
     restart: unless-stopped
     networks:
       - wxdown-network
+    # 勿用 wget --spider：对 application/json 的 200 响应会误报 exit 8
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 30s
       timeout: 3s
       retries: 3
